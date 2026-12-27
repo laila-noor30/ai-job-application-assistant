@@ -1,0 +1,35 @@
+AI Automation Specialist (Junior)
+
+Company: BrightFlow Digital (Remote) 
+ Type: Full-time 
+ Location: Remote, Asia-friendly time zones
+
+About the Role
+
+BrightFlow Digital helps small businesses save time by automating repetitive work. We are looking for a Junior AI Automation Specialist to design, build and maintain automation workflows using n8n and modern AI tools.
+
+Responsibilities
+
+- Build and maintain n8n workflows that connect tools such as Gmail, Google Sheets, Slack and Telegram.
+- Integrate OpenAI and Gemini APIs to generate and summarise text for client use cases.
+- Write and improve prompts and system messages for AI agents.
+- Test workflows, fix errors and document how each automation works.
+- Talk to clients to understand their processes and suggest automation ideas.
+
+Requirements
+
+- Hands-on experience with n8n, Zapier or Make (personal projects are welcome).
+- Basic understanding of APIs, webhooks and JSON.
+- Familiarity with LLMs and prompt writing.
+- Clear written English and the ability to explain technical ideas simply.
+- Eagerness to learn and share knowledge.
+
+Nice to Have
+
+- Experience with AI agents, LangChain or Langflow.
+- Basic JavaScript.
+- A public portfolio or LinkedIn presence showing your work.
+
+What We Offer
+
+Remote work, mentorship from senior automation engineers, and a clear path to a mid-level role within 12 months.

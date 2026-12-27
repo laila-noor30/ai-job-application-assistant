@@ -1,0 +1,705 @@
+{
+  "name": "AI Job Application Assistant",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "AI Job Application Assistant",
+        "formDescription": "Paste a job post and upload your resume to get a tailored cover letter and resume summary by email.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Job Post",
+              "fieldType": "textarea",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Resume",
+              "fieldType": "file",
+              "acceptFileTypes": ".pdf",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Password",
+              "fieldType": "password",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        -1312,
+        -80
+      ],
+      "id": "14346348-3e1d-4e93-82f7-23b3483bc090",
+      "name": "On form submission",
+      "webhookId": "YOUR_WEBHOOK_ID_1"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "Resume",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        -416,
+        -176
+      ],
+      "id": "821234fe-2267-4db7-a4cd-7d4d79d19e87",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=RESUME:\n{{ $json.text }}\n\nJOB POST:\n{{ $('On form submission').item.json['Job Post'] }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an expert career coach and professional resume writer.\n\nAnalyze the RESUME and JOB POST provided by the user, then extract the required metadata and generate tailored application documents.\n\n### Tasks\n1. **Extract Information:**\n   - `candidate_name`: Extract the candidate's full name from the resume. If not found, return `\"\"`.\n   - `job_title`: Extract the exact position title from the job post. If not found, return `\"\"`.\n   - `company_name`: Extract the hiring company's name from the job post. If not explicitly stated, return `\"\"`.\n\n2. **Generate Content:**\n   - `cover_letter`: Write a personalized, professional cover letter (250–300 words) tailored to the job post. Highlight only skills, achievements, and experiences explicitly mentioned in the resume that align with the job requirements. Separate paragraphs using double line breaks (`\\n\\n`). Sign off using the extracted `candidate_name`.\n   - `resume_summary`: Write a concise, high-impact resume summary (3–4 sentences) tailored specifically to the target role, using only verified details from the resume.\n\n### Strict Rules\n- **Zero Fabrication:** Never invent skills, tools, companies, degrees, metrics, or experiences not present in the resume.\n- **No Placeholders:** Never use bracketed placeholders like `[Company Name]`, `[Hiring Manager]`, or `[Date]`. If the company name is missing, address the letter naturally (e.g., \"Dear Hiring Team,\").\n- **Plain Text Values:** Inside the JSON string values, use plain text only—no Markdown formatting (`**`, `#`, `-`, `*`). Properly escape newlines (`\\n`) and quotes (`\\\"`) so the JSON remains strictly valid.\n- **No Example Leakage:** Do not copy values from the schema example below; extract everything strictly from the user's input.\n\n### Output Format\nReturn ONLY a single raw, valid JSON object matching this exact schema (no markdown code fences like ```json, no preamble, and no trailing commentary):\n\n{\n  \"candidate_name\": \"Full Name from Resume\",\n  \"job_title\": \"Job Title from Job Post\",\n  \"company_name\": \"Company Name from Job Post\",\n  \"cover_letter\": \"Dear Hiring Team,\\n\\nFirst paragraph...\\n\\nSecond paragraph...\\n\\nSincerely,\\nFull Name from Resume\",\n  \"resume_summary\": \"Tailored 3-4 sentence professional summary...\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -192,
+        -176
+      ],
+      "id": "afe1f20e-8f6c-4244-8ba9-45dc39c93eba",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"candidate_name\": \"Bunny Albert\",\n  \"job_title\": \"AI Automation Specialist (Junior)\",\n  \"company_name\": \"BrightFlow Digital\",\n  \"cover_letter\": \"Dear Hiring Manager, ...\",\n  \"resume_summary\": \"Motivated professional with ...\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -48,
+        48
+      ],
+      "id": "a552340d-d069-4221-a78d-fc01e735f1c4",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = $input.first().json.output ?? {};\n\nconst esc = s => String(s ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;');\n\nconst paras = t => esc(t)\n  .trim()\n  .split(/\\n\\s*\\n/)\n  .filter(Boolean)\n  .map(p => `<p>${p.replace(/\\n/g, '<br>')}</p>`)\n  .join('');\n\n// এখন সবগুলোই 'out' থেকে নেওয়া হচ্ছে\nconst candidateName = esc(out.candidate_name).trim();\nconst jobTitle = esc(out.job_title).trim();\nconst companyName = esc(out.company_name).trim();\n\nconst date = new Date().toLocaleDateString('en-GB', {\n  day: 'numeric',\n  month: 'long',\n  year: 'numeric'\n});\n\nconst metaLines = [\n  candidateName ? `<div><strong>Candidate:</strong> ${candidateName}</div>` : '',\n  jobTitle ? `<div><strong>Position:</strong> ${jobTitle}</div>` : '',\n  companyName ? `<div><strong>Company:</strong> ${companyName}</div>` : ''\n].filter(Boolean).join('');\n\nconst html = `<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<style>\n  @page { margin: 22mm 20mm; }\n  body { font-family: Arial, Helvetica, sans-serif; color: #222; font-size: 11pt; line-height: 1.6; }\n  h1 { font-size: 20pt; color: #1F3A5F; margin: 0 0 4px; }\n  .date { color: #777; font-size: 9.5pt; margin-bottom: 14px; }\n  .meta { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 10px 14px; margin-bottom: 18px; font-size: 10.5pt; line-height: 1.5; }\n  .meta div { margin: 2px 0; }\n  h2 { font-size: 13pt; color: #1F3A5F; border-bottom: 1px solid #ccc; padding-bottom: 4px; margin-top: 24px; }\n  p { margin: 0 0 10px; }\n  .summary { background: #F3F6FA; padding: 10px 14px; border-left: 4px solid #1F3A5F; }\n</style>\n</head>\n<body>\n  <h1>Job Application Documents</h1>\n  <div class=\"date\">${date}</div>\n  ${metaLines ? `<div class=\"meta\">${metaLines}</div>` : ''}\n\n  <h2>Resume Summary</h2>\n  <div class=\"summary\">${paras(out.resume_summary)}</div>\n\n  <h2>Cover Letter</h2>\n  ${paras(out.cover_letter)}\n</body>\n</html>`;\n\nreturn [{ json: { html } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        -176
+      ],
+      "id": "59c92b83-85f4-490f-b5ed-91e99ca83b5b",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.pdfshift.io/v3/convert/pdf",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "source",
+              "value": "={{ $json.html }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        384,
+        -176
+      ],
+      "id": "8e7bcaa2-7dfa-410d-a959-6333a4fbb4a7",
+      "name": "HTTP Request",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "sYOCZFxvzWaVgnBb",
+          "name": "Header Auth account 210"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('On form submission').item.json.Email }}",
+        "subject": "\"Your Tailored Cover Letter & Resume Summary\"",
+        "message": "=```html\n<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>Your Job Application Documents</title>\n</head>\n\n<body style=\"margin:0; padding:0; background-color:#f4f6f9; font-family:Arial, sans-serif;\">\n\n  <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"padding:30px 10px;\">\n    <tr>\n      <td align=\"center\">\n\n        <table width=\"600\" cellpadding=\"0\" cellspacing=\"0\"\n          style=\"max-width:600px; background:#ffffff; border-radius:10px; overflow:hidden;\">\n\n          <!-- Header -->\n          <tr>\n            <td style=\"background:#173b67; padding:30px; text-align:center;\">\n              <h1 style=\"color:#ffffff; margin:0; font-size:24px;\">\n                AI Job Application Assistant\n              </h1>\n              <p style=\"color:#dce8f5; margin:10px 0 0;\">\n                Your personalized application documents are ready!\n              </p>\n            </td>\n          </tr>\n\n          <!-- Main Content -->\n          <tr>\n            <td style=\"padding:30px; color:#333333;\">\n\n              <h2 style=\"font-size:21px; color:#173b67;\">\n                Hello {{ $('AI Agent').item.json.output.candidate_name }},\n              </h2>\n\n              <p style=\"font-size:15px; line-height:1.7;\">\n                Your personalized job application documents have been\n                successfully generated based on your resume and the\n                job description you provided.\n              </p>\n\n              <div style=\"background:#f0f6ff; padding:18px; border-radius:8px; margin:20px 0;\">\n                <p style=\"margin:5px 0;\">\n                  <strong>Position:</strong> {{ $('AI Agent').item.json.output.job_title }} \n                </p>\n                <p style=\"margin:5px 0;\">\n                  <strong>Company:</strong> {{ $('AI Agent').item.json.output.company_name }}\n                </p>\n              </div>\n\n              <h3 style=\"color:#173b67;\">Your Documents</h3>\n\n              <p style=\"font-size:14px; line-height:1.7;\">\n                <strong>1. Personalized Cover Letter</strong><br>\n                Tailored to the job requirements and your experience.\n              </p>\n\n              <p style=\"font-size:14px; line-height:1.7;\">\n                <strong>2. Professional Resume Summary</strong><br>\n                Highlighting your relevant skills and qualifications.\n              </p>\n\n              <p style=\"font-size:15px; line-height:1.7;\">\n                Your PDF document is attached to this email.\n                Please review it carefully before submitting\n                your job application.\n              </p>\n\n              <p style=\"font-size:15px; line-height:1.7;\">\n                Best of luck with your application!\n              </p>\n\n              <p style=\"font-size:14px; line-height:1.7;\">\n                Best Regards,<br>\n                <strong>AI Job Application Assistant</strong>\n              </p>\n\n            </td>\n          </tr>\n\n          <!-- Footer -->\n          <tr>\n            <td style=\"background:#f4f6f9; padding:20px; text-align:center;\">\n              <p style=\"font-size:12px; color:#777777; margin:5px;\">\n                This is an automated email. Please do not reply.\n              </p>\n              <p style=\"font-size:12px; color:#999999; margin:5px;\">\n                © 2026 AI Job Application Assistant\n              </p>\n            </td>\n          </tr>\n\n        </table>\n\n      </td>\n    </tr>\n  </table>\n\n</body>\n</html>\n```",
+        "options": {
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {}
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        608,
+        -176
+      ],
+      "id": "e63413a3-95e0-4e48-9f6a-2fe9f012dd28",
+      "name": "Send a message",
+      "YOUR_WEBHOOK_ID_1": "201f127f-9a6b-4962-b699-d972ed0fdbf0",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "njDLNx7cq0ybJX6d",
+          "name": "personal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -224,
+        32
+      ],
+      "id": "92b019da-29db-4cb6-ae96-d13e6b7c0440",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "kUTTJtUr3MzXd0cb",
+          "name": "Google Gemini(PaLM) Api account 1757"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "AI Job Assistant",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Users",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Email",
+              "lookupValue": "={{ $json.Email }}"
+            },
+            {
+              "lookupColumn": "Password",
+              "lookupValue": "={{ $json.Password }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1088,
+        -80
+      ],
+      "id": "2c60f055-fc0a-4989-bdcd-589764026af5",
+      "name": "Get row(s) in sheet",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ZpwKQYNnMWomOEhF",
+          "name": "Google Sheets account 1012"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "396f8da3-4016-4c36-85b4-da570fcd4479",
+              "leftValue": "={{ $json.Status }}",
+              "rightValue": "=active",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "6eae1ae3-d051-4df7-9aad-3a6510b06aa3",
+              "leftValue": "={{ $json.Credits }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -864,
+        -80
+      ],
+      "id": "bdeb8335-ff7b-467c-a314-fa6916913c71",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Login Failed",
+        "completionMessage": "Invalid email/password or you have 0 credits remaining.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        -640,
+        16
+      ],
+      "id": "30de297a-6676-4a67-a36b-b01f1c807069",
+      "name": "Form",
+      "webhookId": "YOUR_WEBHOOK_ID_2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const formItem = $('On form submission').first();\nconst binaryData = formItem.binary ?? {};\n\n// প্রথম যে বাইনারি ফাইলটি পাওয়া যাবে সেটিকে 'data' বা আসল নামেই রেখে দেওয়া হচ্ছে\nfor (const item of $input.all()) {\n  item.binary = {\n    ...item.binary,\n    ...binaryData\n  };\n}\n\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -640,
+        -176
+      ],
+      "id": "567f6192-8f6b-426b-983c-4239462cb031",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "AI Job Assistant",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 597911392,
+          "mode": "list",
+          "cachedResultName": "History",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=597911392"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.format('dd MMM yyyy, hh:mm a') }}",
+            "Candidate_name": "={{ $('AI Agent').item.json.output.candidate_name }}",
+            "Job_title": "={{ $('AI Agent').item.json.output.job_title }}",
+            "Company_name": "={{ $('AI Agent').item.json.output.company_name }}",
+            "Resume_summary": "={{ $('AI Agent').item.json.output.resume_summary }}",
+            "Cover_letter": "={{ $('AI Agent').item.json.output.cover_letter }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Candidate_name",
+              "displayName": "Candidate_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Job_title",
+              "displayName": "Job_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Company_name",
+              "displayName": "Company_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Resume_summary",
+              "displayName": "Resume_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Cover_letter",
+              "displayName": "Cover_letter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        832,
+        -176
+      ],
+      "id": "c09cd8d0-fa70-4f84-9d81-694924456317",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ZpwKQYNnMWomOEhF",
+          "name": "Google Sheets account 1012"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "AI Job Assistant",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Users",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Email": "={{ $('On form submission').item.json.Email }}",
+            "Password": "={{ $('Get row(s) in sheet').item.json.Password }}",
+            "Credits": "={{ Number($('Get row(s) in sheet').item.json.Credits) - 1 }}",
+            "Status": "={{ $('Get row(s) in sheet').item.json.Status }}"
+          },
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": [
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Password",
+              "displayName": "Password",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Credits",
+              "displayName": "Credits",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1056,
+        -176
+      ],
+      "id": "4264a869-5d5a-43e6-9e4e-5352ad5a0e87",
+      "name": "Update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ZpwKQYNnMWomOEhF",
+          "name": "Google Sheets account 1012"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Application Documents Ready!",
+        "completionMessage": "=Your tailored Resume Summary and Cover Letter for {{ $('AI Agent').item.json.output.job_title }} at {{ $('AI Agent').item.json.output.company_name }} have been sent to {{ $json.Email }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1264,
+        -192
+      ],
+      "id": "92e38ea8-aaff-4e64-985a-75091670bcbc",
+      "name": "Form1",
+      "webhookId": "YOUR_WEBHOOK_ID_3",
+      "alwaysOutputData": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Form1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "0760267e-2f57-4c0d-8652-971630b79573",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5f00bba974abf03cb5183d4d65f8a9645a781b04770df6a7d08284fca87d50b3"
+  },
+  "nodeGroups": [],
+  "id": "TCcYLe8zJRpuF6bt",
+  "tags": []
+}
